@@ -15,7 +15,7 @@
         android:overScrollMode="never"
         android:scrollbars="none" />
 
-    <!-- Floating Top Toolbar (Hidden by default while reading, toggles on tap) -->
+    <!-- Floating Top Toolbar (Hidden while reading, toggles on long press) -->
     <LinearLayout
         android:id="@+id/layoutTopOverlay"
         android:layout_width="match_parent"
@@ -76,7 +76,7 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
-        <!-- Direct Go To Page Button -->
+        <!-- Direct Go To Page / Search Button -->
         <TextView
             android:id="@+id/btnGoToPageDialog"
             android:layout_width="36dp"
@@ -91,7 +91,7 @@
             android:textSize="14sp" />
     </LinearLayout>
 
-    <!-- Floating Bottom Toolbar (Hidden by default while reading, toggles on tap) -->
+    <!-- Floating Bottom Toolbar (Hidden while reading, toggles on long press) -->
     <LinearLayout
         android:id="@+id/layoutBottomOverlay"
         android:layout_width="match_parent"
@@ -144,24 +144,6 @@
             android:max="100"
             android:progress="0" />
     </LinearLayout>
-
-    <!-- Discreet Page Pill (Fades in briefly during scroll) -->
-    <TextView
-        android:id="@+id/tvFloatingPageBadge"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal|bottom"
-        android:layout_marginBottom="32dp"
-        android:background="@drawable/bg_reader_overlay"
-        android:paddingStart="14dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="6dp"
-        android:text="1 / 1"
-        android:textColor="@color/white"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
 
     <!-- Initial Loading Indicator -->
     <ProgressBar

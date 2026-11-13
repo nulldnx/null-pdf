@@ -1,10 +1,10 @@
 package com.nulldnx.pdf
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.util.LruCache
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -17,30 +17,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class PdfPagesAdapter(
-    context: Context,
     private val pdfRenderer: PdfRenderer,
     private var readingTheme: ReadingTheme,
-    private val onPageClick: () -> Unit
+    initialWidth: Int,
+    private val onPageClick: () -> Unit,
+    private val onPageLongClick: () -> Unit
 ) : RecyclerView.Adapter<PdfPagesAdapter.PageViewHolder>() {
 
     private val scope = CoroutineScope(Dispatchers.Main)
-    private val screenWidth = context.resources.displayMetrics.widthPixels
+    var currentWidth: Int = initialWidth
+        private set
 
-    // LRU Cache for rendered page bitmaps (stores up to 6 pages in memory)
-    private val maxCachePages = 6
-    private val pageBitmapCache = object : LruCache<Int, Bitmap>(maxCachePages) {
-        override fun entryRemoved(evicted: Boolean, key: Int?, oldValue: Bitmap?, newValue: Bitmap?) {
-            if (evicted && oldValue != null && !oldValue.isRecycled) {
-                oldValue.recycle()
-            }
+    // Memory-safe LRU cache bounded to max 1/8th of available heap (16MB to 64MB)
+    private val maxMemoryKb = (Runtime.getRuntime().maxMemory() / 1024).toInt()
+    private val cacheSizeKb = (maxMemoryKb / 8).coerceIn(16 * 1024, 64 * 1024)
+
+    private val pageBitmapCache = object : LruCache<Int, Bitmap>(cacheSizeKb) {
+        override fun sizeOf(key: Int, bitmap: Bitmap): Int {
+            return (bitmap.byteCount / 1024).coerceAtLeast(1)
         }
     }
 
-    // Cache page aspect ratios (height / width) to prevent layout jumps during scrolling
+    // Cache page aspect ratios (height / width) to prevent layout jumping during continuous scrolling
     private val pageRatios = FloatArray(pdfRenderer.pageCount)
 
     init {
-        // Pre-calculate page aspect ratios
         scope.launch(Dispatchers.IO) {
             for (i in 0 until pdfRenderer.pageCount) {
                 try {
@@ -50,7 +51,7 @@ class PdfPagesAdapter(
                         page.close()
                     }
                 } catch (_: Exception) {
-                    pageRatios[i] = 1.414f // Standard A4 fallback ratio
+                    pageRatios[i] = 1.414f // Standard fallback ratio
                 }
             }
         }
@@ -76,17 +77,31 @@ class PdfPagesAdapter(
         // Apply reading mode color filter directly
         binding.ivPage.colorFilter = readingTheme.getColorFilter()
 
-        // Clicking anywhere on the page toggles the reading toolbars
-        binding.root.setOnClickListener { onPageClick() }
-
-        // Set estimated height to prevent scrolling jumps
+        // Set dimensions: width matches parent (full screen horizontal), height adapts to aspect ratio
         val ratio = if (pageRatios[position] > 0) pageRatios[position] else 1.414f
-        val estimatedHeight = (screenWidth * ratio).toInt()
+        val estimatedHeight = (currentWidth * ratio).toInt()
         val lp = binding.ivPage.layoutParams
-        if (lp.height != estimatedHeight) {
+        if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != estimatedHeight) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
             lp.height = estimatedHeight
             binding.ivPage.layoutParams = lp
         }
+
+        // Long press triggers the options menu with subtle haptic feedback
+        val longClickListener = View.OnLongClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            onPageLongClick()
+            true
+        }
+        holder.binding.root.setOnLongClickListener(longClickListener)
+        holder.binding.ivPage.setOnLongClickListener(longClickListener)
+
+        // Single click dismisses options if they are showing, or keeps reading distraction-free
+        val clickListener = View.OnClickListener {
+            onPageClick()
+        }
+        holder.binding.root.setOnClickListener(clickListener)
+        holder.binding.ivPage.setOnClickListener(clickListener)
 
         // Check if bitmap is in cache
         val cached = pageBitmapCache.get(position)
@@ -128,13 +143,13 @@ class PdfPagesAdapter(
                 val page = pdfRenderer.openPage(pageIndex)
                 val pw = page.width
                 val ph = page.height
+                val ratio = ph.toFloat() / pw.toFloat()
 
-                // Render at screen density matching width for crystal clear sharpness
-                val scale = ((screenWidth.toFloat() / pw.toFloat()) * 1.35f).coerceIn(1.0f, 2.5f)
-                val renderWidth = (pw * scale).toInt().coerceAtMost(2048)
-                val renderHeight = (ph * scale).toInt().coerceAtMost(4096)
+                // Render at high resolution matching the current screen width (portrait or landscape)
+                val targetWidth = currentWidth.coerceIn(360, 2048)
+                val targetHeight = (targetWidth * ratio).toInt().coerceAtMost(4096)
 
-                val bitmap = Bitmap.createBitmap(renderWidth, renderHeight, Bitmap.Config.ARGB_8888)
+                val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
                 bitmap.eraseColor(Color.WHITE)
 
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -147,6 +162,14 @@ class PdfPagesAdapter(
     }
 
     override fun getItemCount(): Int = pdfRenderer.pageCount
+
+    fun updateWidth(newWidth: Int) {
+        if (newWidth > 0 && newWidth != currentWidth) {
+            currentWidth = newWidth
+            clearCache()
+            notifyDataSetChanged()
+        }
+    }
 
     fun setReadingTheme(theme: ReadingTheme) {
         readingTheme = theme

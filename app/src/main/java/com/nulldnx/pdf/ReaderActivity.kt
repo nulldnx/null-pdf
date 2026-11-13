@@ -3,7 +3,6 @@ package com.nulldnx.pdf
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -21,11 +20,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.nulldnx.pdf.databinding.ActivityReaderBinding
 import com.nulldnx.pdf.databinding.DialogGotoPageBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -33,6 +33,8 @@ class ReaderActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityReaderBinding
     private lateinit var dbHelper: PdfDbHelper
+    private lateinit var layoutManager: LinearLayoutManager
+    private var adapter: PdfPagesAdapter? = null
 
     private var fileUri: Uri? = null
     private var pfd: ParcelFileDescriptor? = null
@@ -43,11 +45,9 @@ class ReaderActivity : AppCompatActivity() {
     private var docTitle: String = ""
     private var fileSize: Long = 0
 
-    private var currentBitmap: Bitmap? = null
-    private var renderJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    private var areOverlaysVisible = true
+    private var areOverlaysVisible = false
     private var currentReadingTheme = ReadingTheme.ORIGINAL
 
     private val hideBadgeHandler = Handler(Looper.getMainLooper())
@@ -80,6 +80,7 @@ class ReaderActivity : AppCompatActivity() {
         dbHelper = PdfDbHelper(this)
 
         setupImmersiveMode()
+        setupRecyclerView()
         setupListeners()
         loadPreferences()
 
@@ -89,11 +90,9 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        renderJob?.cancel()
         hideBadgeHandler.removeCallbacks(hideBadgeRunnable)
+        adapter?.clearCache()
         closePdfRenderer()
-        currentBitmap?.recycle()
-        currentBitmap = null
     }
 
     private fun setupImmersiveMode() {
@@ -104,34 +103,41 @@ class ReaderActivity : AppCompatActivity() {
         insetsController.hide(WindowInsetsCompat.Type.systemBars())
     }
 
+    private fun setupRecyclerView() {
+        layoutManager = LinearLayoutManager(this, RecyclerView.VERTICAL, false)
+        binding.rvPdfPages.layoutManager = layoutManager
+
+        // Continuous Vertical Scroll Listener (ReadEra Style)
+        binding.rvPdfPages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy != 0) {
+                    if (areOverlaysVisible) {
+                        hideOverlays()
+                    }
+                    val firstVisible = layoutManager.findFirstVisibleItemPosition()
+                    if (firstVisible != RecyclerView.NO_POSITION && firstVisible != currentPageIndex) {
+                        currentPageIndex = firstVisible
+                        val displayPage = currentPageIndex + 1
+                        updatePageIndicatorText(displayPage)
+                        showFloatingBadge("$displayPage / $totalPages")
+
+                        fileUri?.let { uri ->
+                            dbHelper.updateLastPageRead(uri.toString(), displayPage)
+                        }
+                    }
+                }
+            }
+        })
+    }
+
     private fun setupListeners() {
         // Back Button
         binding.btnReaderBack.setOnClickListener { finish() }
 
-        // Touch Zones
-        binding.touchZoneLeft.setOnClickListener {
-            if (!binding.ivPdfPage.isZoomed()) {
-                goToPreviousPage()
-            }
-        }
-
-        binding.touchZoneRight.setOnClickListener {
-            if (!binding.ivPdfPage.isZoomed()) {
-                goToNextPage()
-            }
-        }
-
-        binding.touchZoneCenter.setOnClickListener {
-            toggleOverlays()
-        }
-
-        // Overlay Navigation Buttons
-        binding.btnReaderPrev.setOnClickListener { goToPreviousPage() }
-        binding.btnReaderNext.setOnClickListener { goToNextPage() }
-
         // Reading Mode Toggle (Original -> Noche Invertido -> Sepia)
         binding.btnToggleReadingMode.setOnClickListener {
             currentReadingTheme = currentReadingTheme.next()
+            adapter?.setReadingTheme(currentReadingTheme)
             applyReadingTheme()
             savePreferences()
         }
@@ -140,13 +146,13 @@ class ReaderActivity : AppCompatActivity() {
         binding.btnGoToPageDialog.setOnClickListener { showGoToPageDialog() }
         binding.tvReaderPageIndicator.setOnClickListener { showGoToPageDialog() }
 
-        // Page Seekbar
+        // Scrubbing Page Seekbar
         binding.sbPageSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser && totalPages > 0) {
                     val targetPage = (progress + 1).coerceIn(1, totalPages)
                     updatePageIndicatorText(targetPage)
-                    showFloatingBadge("Página $targetPage de $totalPages")
+                    showFloatingBadge("$targetPage / $totalPages")
                 }
             }
 
@@ -154,10 +160,13 @@ class ReaderActivity : AppCompatActivity() {
 
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
                 seekBar?.let {
-                    val targetPage = (it.progress).coerceIn(0, totalPages - 1)
-                    if (targetPage != currentPageIndex) {
-                        currentPageIndex = targetPage
-                        renderCurrentPage()
+                    val targetIdx = it.progress.coerceIn(0, totalPages - 1)
+                    currentPageIndex = targetIdx
+                    layoutManager.scrollToPositionWithOffset(targetIdx, 0)
+                    val displayPage = targetIdx + 1
+                    updatePageIndicatorText(displayPage)
+                    fileUri?.let { uri ->
+                        dbHelper.updateLastPageRead(uri.toString(), displayPage)
                     }
                 }
             }
@@ -188,13 +197,11 @@ class ReaderActivity : AppCompatActivity() {
 
         scope.launch(Dispatchers.IO) {
             try {
-                // Resolve display name and file size
                 if (docTitle.isEmpty()) {
                     docTitle = resolveFileName(uri)
                 }
                 fileSize = resolveFileSize(uri)
 
-                // Open ParcelFileDescriptor
                 pfd = contentResolver.openFileDescriptor(uri, "r")
                 val descriptor = pfd
                 if (descriptor == null) {
@@ -211,7 +218,7 @@ class ReaderActivity : AppCompatActivity() {
 
                 if (totalPages <= 0) {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(this@ReaderActivity, "El PDF no contiene páginas legibles", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@ReaderActivity, "El archivo PDF no contiene páginas válidas", Toast.LENGTH_SHORT).show()
                         finish()
                     }
                     return@launch
@@ -219,7 +226,7 @@ class ReaderActivity : AppCompatActivity() {
 
                 currentPageIndex = currentPageIndex.coerceIn(0, totalPages - 1)
 
-                // Record / Update in Recent Docs DB
+                // Persist into recent docs
                 dbHelper.upsertRecentDoc(
                     uriString = uri.toString(),
                     fileName = docTitle,
@@ -232,102 +239,40 @@ class ReaderActivity : AppCompatActivity() {
                     binding.tvReaderDocTitle.text = docTitle
                     binding.sbPageSeek.max = totalPages - 1
                     binding.readerLoading.visibility = View.GONE
-                    renderCurrentPage()
+
+                    // Initialize Adapter
+                    adapter = PdfPagesAdapter(
+                        context = this@ReaderActivity,
+                        pdfRenderer = renderer,
+                        readingTheme = currentReadingTheme,
+                        onPageClick = { toggleOverlays() }
+                    )
+                    binding.rvPdfPages.adapter = adapter
+
+                    // Scroll to resume page
+                    layoutManager.scrollToPositionWithOffset(currentPageIndex, 0)
+                    updatePageIndicatorText(currentPageIndex + 1)
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     binding.readerLoading.visibility = View.GONE
-                    Toast.makeText(this@ReaderActivity, "Error al abrir PDF: ${e.localizedMessage ?: "Archivo no compatible"}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@ReaderActivity, "Error al abrir PDF: ${e.localizedMessage ?: "Archivo incompatible"}", Toast.LENGTH_LONG).show()
                     finish()
                 }
             }
         }
     }
 
-    private fun renderCurrentPage() {
-        val renderer = pdfRenderer ?: return
-        if (currentPageIndex !in 0 until totalPages) return
-
-        renderJob?.cancel()
-        binding.readerLoading.visibility = View.VISIBLE
-
-        val pageIdx = currentPageIndex
-        val displayPageNumber = pageIdx + 1
-
-        updatePageIndicatorText(displayPageNumber)
-        binding.sbPageSeek.progress = pageIdx
-
-        // Save progress to DB
-        fileUri?.let { uri ->
-            dbHelper.updateLastPageRead(uri.toString(), displayPageNumber)
-        }
-
-        renderJob = scope.launch(Dispatchers.IO) {
-            try {
-                val page = renderer.openPage(pageIdx)
-
-                // Determine high quality rendering dimensions matching screen DPI
-                val displayMetrics = resources.displayMetrics
-                val screenWidth = displayMetrics.widthPixels
-
-                val scale = ((screenWidth.toFloat() / page.width.toFloat()) * 1.5f)
-                    .coerceAtMost(3.0f)
-                    .coerceAtLeast(1.0f)
-
-                val bitmapWidth = (page.width * scale).toInt().coerceAtMost(2560)
-                val bitmapHeight = (page.height * scale).toInt().coerceAtMost(3840)
-
-                val bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
-                bitmap.eraseColor(Color.WHITE)
-
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                page.close()
-
-                withContext(Dispatchers.Main) {
-                    val oldBitmap = currentBitmap
-                    currentBitmap = bitmap
-                    binding.ivPdfPage.setImageBitmap(bitmap)
-                    binding.ivPdfPage.resetZoom()
-                    oldBitmap?.recycle()
-
-                    binding.readerLoading.visibility = View.GONE
-                    showFloatingBadge("Pág. $displayPageNumber de $totalPages")
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    binding.readerLoading.visibility = View.GONE
-                }
-            }
-        }
-    }
-
-    private fun goToPreviousPage() {
-        if (currentPageIndex > 0) {
-            currentPageIndex--
-            renderCurrentPage()
-        } else {
-            showFloatingBadge("Primera página")
-        }
-    }
-
-    private fun goToNextPage() {
-        if (currentPageIndex < totalPages - 1) {
-            currentPageIndex++
-            renderCurrentPage()
-        } else {
-            showFloatingBadge("Última página alcanzada")
-        }
-    }
-
-    // Physical Volume Button Support for hands-free one-handed reading
+    // Physical Volume Buttons for comfortable one-handed continuous reading
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val scrollDelta = (binding.rvPdfPages.height * 0.75f).toInt().coerceAtLeast(200)
         return when (keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> {
-                goToNextPage()
+            KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                binding.rvPdfPages.smoothScrollBy(0, scrollDelta)
                 true
             }
-            KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                goToPreviousPage()
+            KeyEvent.KEYCODE_VOLUME_UP -> {
+                binding.rvPdfPages.smoothScrollBy(0, -scrollDelta)
                 true
             }
             else -> super.onKeyDown(keyCode, event)
@@ -338,38 +283,56 @@ class ReaderActivity : AppCompatActivity() {
         binding.tvReaderPageIndicator.text = "Pág. $page / $totalPages"
         val percent = if (totalPages > 0) ((page.toFloat() / totalPages.toFloat()) * 100).toInt() else 0
         binding.tvReaderPercentage.text = "$percent%"
+        binding.sbPageSeek.progress = (page - 1).coerceIn(0, totalPages - 1)
     }
 
     private fun toggleOverlays() {
-        areOverlaysVisible = !areOverlaysVisible
-        val vis = if (areOverlaysVisible) View.VISIBLE else View.GONE
-        binding.layoutTopOverlay.visibility = vis
-        binding.layoutBottomOverlay.visibility = vis
-
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         if (areOverlaysVisible) {
-            insetsController.show(WindowInsetsCompat.Type.systemBars())
+            hideOverlays()
         } else {
-            insetsController.hide(WindowInsetsCompat.Type.systemBars())
+            showOverlays()
         }
+    }
+
+    private fun showOverlays() {
+        areOverlaysVisible = true
+        binding.layoutTopOverlay.visibility = View.VISIBLE
+        binding.layoutBottomOverlay.visibility = View.VISIBLE
+        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+        insetsController.show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun hideOverlays() {
+        areOverlaysVisible = false
+        binding.layoutTopOverlay.visibility = View.GONE
+        binding.layoutBottomOverlay.visibility = View.GONE
+        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+        insetsController.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun showFloatingBadge(text: String) {
         binding.tvFloatingPageBadge.text = text
         binding.tvFloatingPageBadge.visibility = View.VISIBLE
         hideBadgeHandler.removeCallbacks(hideBadgeRunnable)
-        hideBadgeHandler.postDelayed(hideBadgeRunnable, 1500)
+        hideBadgeHandler.postDelayed(hideBadgeRunnable, 1200)
     }
 
     private fun applyReadingTheme() {
-        binding.ivPdfPage.colorFilter = currentReadingTheme.getColorFilter()
         binding.btnToggleReadingMode.text = currentReadingTheme.displayName
 
-        // Update root background
         when (currentReadingTheme) {
-            ReadingTheme.ORIGINAL -> binding.readerRoot.setBackgroundColor(Color.BLACK)
-            ReadingTheme.INVERT_NIGHT -> binding.readerRoot.setBackgroundColor(Color.BLACK)
-            ReadingTheme.SEPIA -> binding.readerRoot.setBackgroundColor(Color.parseColor("#382E25"))
+            ReadingTheme.ORIGINAL -> {
+                binding.readerRoot.setBackgroundColor(Color.parseColor("#121212"))
+                binding.rvPdfPages.setBackgroundColor(Color.parseColor("#121212"))
+            }
+            ReadingTheme.INVERT_NIGHT -> {
+                binding.readerRoot.setBackgroundColor(Color.BLACK)
+                binding.rvPdfPages.setBackgroundColor(Color.BLACK)
+            }
+            ReadingTheme.SEPIA -> {
+                binding.readerRoot.setBackgroundColor(Color.parseColor("#2E251E"))
+                binding.rvPdfPages.setBackgroundColor(Color.parseColor("#2E251E"))
+            }
         }
     }
 
@@ -398,7 +361,9 @@ class ReaderActivity : AppCompatActivity() {
             }
 
             currentPageIndex = targetPage - 1
-            renderCurrentPage()
+            layoutManager.scrollToPositionWithOffset(currentPageIndex, 0)
+            updatePageIndicatorText(targetPage)
+            showFloatingBadge("$targetPage / $totalPages")
             dialog.dismiss()
         }
 

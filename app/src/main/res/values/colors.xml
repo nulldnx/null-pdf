@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base Palette -->
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="ic_launcher_background">#141414</color>
+    <color name="overlay_dark">#D9000000</color>
+    <color name="overlay_light">#D9FFFFFF</color>
+
+    <!-- Reading Inversion / Filter Colors -->
+    <color name="sepia_bg">#FBF0D9</color>
+    <color name="sepia_text">#382E25</color>
+    <color name="gruvbox_dark_bg">#282828</color>
+    <color name="gruvbox_dark_text">#DFBF8E</color>
+
+    <!-- Light Theme Palette -->
+    <color name="background_light">#FFFFFF</color>
+    <color name="surface_light">#F5F5F5</color>
+    <color name="surface_variant_light">#EAEAEA</color>
+    <color name="text_primary_light">#111111</color>
+    <color name="text_secondary_light">#757575</color>
+    <color name="border_light">#E0E0E0</color>
+    <color name="accent_light">#000000</color>
+
+    <!-- Dark Theme Palette -->
+    <color name="background_dark">#000000</color>
+    <color name="surface_dark">#121212</color>
+    <color name="surface_variant_dark">#1E1E1E</color>
+    <color name="text_primary_dark">#FFFFFF</color>
+    <color name="text_secondary_dark">#9E9E9E</color>
+    <color name="border_dark">#2C2C2C</color>
+    <color name="accent_dark">#FFFFFF</color>
+</resources>

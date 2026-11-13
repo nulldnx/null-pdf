@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pdf</string>
+    <string name="title_library">Biblioteca</string>
+    <string name="btn_open_pdf">Abrir PDF</string>
+    <string name="empty_recent_title">Sin documentos recientes</string>
+    <string name="empty_recent_subtitle">Toca «Abrir PDF» para leer libros, manuales o documentos sin distracciones.</string>
+    <string name="action_clear_recents">Limpiar recientes</string>
+    <string name="menu_reading_mode">Modo de lectura</string>
+    <string name="mode_normal">Original</string>
+    <string name="mode_invert">Invertido (Noche)</string>
+    <string name="mode_sepia">Sepia</string>
+    <string name="dialog_goto_title">Ir a la página</string>
+    <string name="dialog_goto_hint">Número de página (1 a %d)</string>
+    <string name="btn_goto">Ir</string>
+    <string name="btn_cancel">Cancelar</string>
+    <string name="error_open_pdf">No se pudo abrir el archivo PDF</string>
+</resources>

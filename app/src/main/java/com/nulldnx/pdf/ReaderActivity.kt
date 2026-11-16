@@ -13,8 +13,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -51,6 +52,11 @@ class ReaderActivity : AppCompatActivity() {
 
     // The reader is ALWAYS in pure black mode
     private val currentReadingTheme = ReadingTheme.INVERT_NIGHT
+
+    // Reading lock state: Double tap locks/unlocks the reader
+    private var isReadingLocked = false
+    private val badgeHandler = Handler(Looper.getMainLooper())
+    private val badgeRunnable = Runnable { binding.tvLockBadge.visibility = View.GONE }
 
     // Minimalist page popup state
     private var isPopupVisible = false
@@ -90,6 +96,7 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        badgeHandler.removeCallbacks(badgeRunnable)
         popupDismissHandler.removeCallbacks(popupDismissRunnable)
         adapter?.clearCache()
         closePdfRenderer()
@@ -152,34 +159,69 @@ class ReaderActivity : AppCompatActivity() {
             }
         })
 
-        // Background click/long-press handling
-        binding.rvPdfPages.setOnLongClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            togglePagePopup()
-            true
-        }
-        binding.rvPdfPages.setOnClickListener {
-            if (isPopupVisible) {
-                hidePagePopup()
+        // GestureDetector:
+        // - Double Tap: Toggles reading lock
+        // - Long Press: Toggles page info popup (ONLY if not locked)
+        // - Single Tap: Dismisses popup if currently visible
+        val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                toggleReadingLock()
+                return true
             }
-        }
-        binding.readerRoot.setOnLongClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            togglePagePopup()
-            true
-        }
-        binding.readerRoot.setOnClickListener {
-            if (isPopupVisible) {
-                hidePagePopup()
+
+            override fun onLongPress(e: MotionEvent) {
+                if (!isReadingLocked) {
+                    binding.rvPdfPages.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    togglePagePopup()
+                }
             }
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (isPopupVisible) {
+                    hidePagePopup()
+                    return true
+                }
+                return false
+            }
+        })
+
+        binding.rvPdfPages.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                gestureDetector.onTouchEvent(e)
+                return false
+            }
+        })
+
+        binding.readerRoot.setOnTouchListener { _, event ->
+            gestureDetector.onTouchEvent(event)
+            true
         }
     }
 
     private fun setupListeners() {
-        binding.btnPopupExit.setOnClickListener { finish() }
         binding.btnPopupGoTo.setOnClickListener {
             hidePagePopup()
             showGoToPageDialog()
+        }
+    }
+
+    private fun showLockBadge(text: String) {
+        binding.tvLockBadge.text = text
+        binding.tvLockBadge.visibility = View.VISIBLE
+        badgeHandler.removeCallbacks(badgeRunnable)
+        badgeHandler.postDelayed(badgeRunnable, 1200)
+    }
+
+    private fun toggleReadingLock() {
+        isReadingLocked = !isReadingLocked
+        binding.rvPdfPages.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (isReadingLocked) {
+            if (isPopupVisible) {
+                hidePagePopup()
+            }
+            showLockBadge("🔒 Lectura bloqueada")
+        } else {
+            showLockBadge("🔓 Desbloqueado")
         }
     }
 
@@ -262,15 +304,7 @@ class ReaderActivity : AppCompatActivity() {
                     adapter = PdfPagesAdapter(
                         pdfRenderer = renderer,
                         readingTheme = currentReadingTheme,
-                        initialWidth = initialWidth,
-                        onPageClick = {
-                            if (isPopupVisible) {
-                                hidePagePopup()
-                            }
-                        },
-                        onPageLongClick = {
-                            togglePagePopup()
-                        }
+                        initialWidth = initialWidth
                     )
                     binding.rvPdfPages.adapter = adapter
 
@@ -291,22 +325,6 @@ class ReaderActivity : AppCompatActivity() {
                     finish()
                 }
             }
-        }
-    }
-
-    // Physical Volume Buttons for comfortable one-handed continuous reading
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        val scrollDelta = (binding.rvPdfPages.height * 0.75f).toInt().coerceAtLeast(200)
-        return when (keyCode) {
-            KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                binding.rvPdfPages.smoothScrollBy(0, scrollDelta)
-                true
-            }
-            KeyEvent.KEYCODE_VOLUME_UP -> {
-                binding.rvPdfPages.smoothScrollBy(0, -scrollDelta)
-                true
-            }
-            else -> super.onKeyDown(keyCode, event)
         }
     }
 

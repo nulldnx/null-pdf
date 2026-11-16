@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.util.LruCache
-import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,9 +18,7 @@ import kotlinx.coroutines.withContext
 class PdfPagesAdapter(
     private val pdfRenderer: PdfRenderer,
     private var readingTheme: ReadingTheme = ReadingTheme.INVERT_NIGHT,
-    initialWidth: Int,
-    private val onPageClick: () -> Unit,
-    private val onPageLongClick: () -> Unit
+    initialWidth: Int
 ) : RecyclerView.Adapter<PdfPagesAdapter.PageViewHolder>() {
 
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -86,22 +83,6 @@ class PdfPagesAdapter(
             lp.height = estimatedHeight
             binding.ivPage.layoutParams = lp
         }
-
-        // Long press triggers the options menu with subtle haptic feedback
-        val longClickListener = View.OnLongClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            onPageLongClick()
-            true
-        }
-        holder.binding.root.setOnLongClickListener(longClickListener)
-        holder.binding.ivPage.setOnLongClickListener(longClickListener)
-
-        // Single click dismisses options if they are showing, or keeps reading distraction-free
-        val clickListener = View.OnClickListener {
-            onPageClick()
-        }
-        holder.binding.root.setOnClickListener(clickListener)
-        holder.binding.ivPage.setOnClickListener(clickListener)
 
         // Check if bitmap is in cache
         val cached = pageBitmapCache.get(position)

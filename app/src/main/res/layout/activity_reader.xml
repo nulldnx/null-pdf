@@ -16,7 +16,7 @@
         android:overScrollMode="never"
         android:scrollbars="none" />
 
-    <!-- Minimalist Page Indicator Popup (Appears ONLY on long press) -->
+    <!-- Minimalist Page Indicator Popup (Appears ONLY on long press when unlocked) -->
     <LinearLayout
         android:id="@+id/layoutPagePopup"
         android:layout_width="wrap_content"
@@ -27,11 +27,11 @@
         android:elevation="8dp"
         android:focusable="true"
         android:gravity="center"
-        android:minWidth="240dp"
+        android:minWidth="230dp"
         android:orientation="vertical"
-        android:paddingStart="26dp"
+        android:paddingStart="28dp"
         android:paddingTop="20dp"
-        android:paddingEnd="26dp"
+        android:paddingEnd="28dp"
         android:paddingBottom="20dp"
         android:visibility="gone">
 
@@ -61,48 +61,45 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="0%"
+            android:text="0% completado"
             android:textColor="#B3FFFFFF"
             android:textSize="13sp" />
 
-        <LinearLayout
+        <!-- Ir a pág button with black text for high contrast -->
+        <TextView
+            android:id="@+id/btnPopupGoTo"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="38dp"
             android:layout_marginTop="16dp"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnPopupGoTo"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:background="@drawable/bg_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="🔍 Ir a pág."
-                android:textColor="@color/white"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnPopupExit"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/bg_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="← Salir"
-                android:textColor="@color/white"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:background="@drawable/bg_btn_goto"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:text="🔍 Ir a pág."
+            android:textColor="@color/black"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
+
+    <!-- Subtle Lock / Unlock Indicator Pill (Fades in briefly on double tap) -->
+    <TextView
+        android:id="@+id/tvLockBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal|bottom"
+        android:layout_marginBottom="40dp"
+        android:background="@drawable/bg_reader_overlay"
+        android:elevation="6dp"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
+        android:textColor="@color/white"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <!-- Initial Loading Indicator -->
     <ProgressBar

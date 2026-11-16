@@ -207,6 +207,10 @@ class ReaderActivity : AppCompatActivity() {
 
         scope.launch(Dispatchers.IO) {
             try {
+                try {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {}
+
                 if (docTitle.isEmpty()) {
                     docTitle = resolveFileName(uri)
                 }

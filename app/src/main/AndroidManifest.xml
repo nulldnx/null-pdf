@@ -9,7 +9,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Pdf">
 
-        <!-- Main Library Activity -->
+        <!-- Main Library Activity (Launcher only) -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -18,17 +18,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-            <!-- Also open directly from file manager or downloads -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:mimeType="application/pdf" />
-            </intent-filter>
         </activity>
 
-        <!-- Immersive Zen Reader Activity -->
+        <!-- Immersive Zen Reader Activity (Exclusive PDF Viewer) -->
         <activity
             android:name=".ReaderActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
@@ -37,6 +29,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="application/pdf" />

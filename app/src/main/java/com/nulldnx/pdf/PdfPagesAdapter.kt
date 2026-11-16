@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 
 class PdfPagesAdapter(
     private val pdfRenderer: PdfRenderer,
-    private var readingTheme: ReadingTheme,
+    private var readingTheme: ReadingTheme = ReadingTheme.INVERT_NIGHT,
     initialWidth: Int,
     private val onPageClick: () -> Unit,
     private val onPageLongClick: () -> Unit

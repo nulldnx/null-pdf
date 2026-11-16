@@ -9,13 +9,14 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -48,15 +49,18 @@ class ReaderActivity : AppCompatActivity() {
 
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    private var areOverlaysVisible = false
-    private var currentReadingTheme = ReadingTheme.ORIGINAL
+    // The reader is ALWAYS in pure black mode
+    private val currentReadingTheme = ReadingTheme.INVERT_NIGHT
+
+    // Minimalist page popup state
+    private var isPopupVisible = false
+    private val popupDismissHandler = Handler(Looper.getMainLooper())
+    private val popupDismissRunnable = Runnable { hidePagePopup() }
 
     companion object {
         const val EXTRA_URI = "extra_uri"
         const val EXTRA_PAGE = "extra_page"
         const val EXTRA_TITLE = "extra_title"
-        private const val PREFS_READER = "pdf_reader_prefs"
-        private const val KEY_READING_THEME = "pref_reading_theme"
 
         fun start(context: Context, uri: Uri, page: Int = 1, title: String? = null) {
             val intent = Intent(context, ReaderActivity::class.java).apply {
@@ -76,9 +80,9 @@ class ReaderActivity : AppCompatActivity() {
         dbHelper = PdfDbHelper(this)
 
         setupImmersiveMode()
+        applyReadingTheme()
         setupRecyclerView()
         setupListeners()
-        loadPreferences()
 
         parseIntent()
         initPdf()
@@ -86,6 +90,7 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        popupDismissHandler.removeCallbacks(popupDismissRunnable)
         adapter?.clearCache()
         closePdfRenderer()
     }
@@ -118,6 +123,11 @@ class ReaderActivity : AppCompatActivity() {
         insetsController.hide(WindowInsetsCompat.Type.systemBars())
     }
 
+    private fun applyReadingTheme() {
+        binding.readerRoot.setBackgroundColor(Color.BLACK)
+        binding.rvPdfPages.setBackgroundColor(Color.BLACK)
+    }
+
     private fun setupRecyclerView() {
         layoutManager = LinearLayoutManager(this, RecyclerView.VERTICAL, false)
         binding.rvPdfPages.layoutManager = layoutManager
@@ -126,14 +136,13 @@ class ReaderActivity : AppCompatActivity() {
         binding.rvPdfPages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 if (dy != 0) {
-                    if (areOverlaysVisible) {
-                        hideOverlays()
+                    if (isPopupVisible) {
+                        hidePagePopup()
                     }
                     val firstVisible = layoutManager.findFirstVisibleItemPosition()
                     if (firstVisible != RecyclerView.NO_POSITION && firstVisible != currentPageIndex) {
                         currentPageIndex = firstVisible
                         val displayPage = currentPageIndex + 1
-                        updatePageIndicatorText(displayPage)
 
                         fileUri?.let { uri ->
                             dbHelper.updateLastPageRead(uri.toString(), displayPage)
@@ -146,66 +155,32 @@ class ReaderActivity : AppCompatActivity() {
         // Background click/long-press handling
         binding.rvPdfPages.setOnLongClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            toggleOverlays()
+            togglePagePopup()
             true
         }
         binding.rvPdfPages.setOnClickListener {
-            if (areOverlaysVisible) {
-                hideOverlays()
+            if (isPopupVisible) {
+                hidePagePopup()
             }
         }
         binding.readerRoot.setOnLongClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            toggleOverlays()
+            togglePagePopup()
             true
         }
         binding.readerRoot.setOnClickListener {
-            if (areOverlaysVisible) {
-                hideOverlays()
+            if (isPopupVisible) {
+                hidePagePopup()
             }
         }
     }
 
     private fun setupListeners() {
-        // Back Button
-        binding.btnReaderBack.setOnClickListener { finish() }
-
-        // Reading Mode Toggle (Original -> Noche Invertido -> Sepia)
-        binding.btnToggleReadingMode.setOnClickListener {
-            currentReadingTheme = currentReadingTheme.next()
-            adapter?.setReadingTheme(currentReadingTheme)
-            applyReadingTheme()
-            savePreferences()
+        binding.btnPopupExit.setOnClickListener { finish() }
+        binding.btnPopupGoTo.setOnClickListener {
+            hidePagePopup()
+            showGoToPageDialog()
         }
-
-        // Direct Go-to-page dialog
-        binding.btnGoToPageDialog.setOnClickListener { showGoToPageDialog() }
-        binding.tvReaderPageIndicator.setOnClickListener { showGoToPageDialog() }
-
-        // Scrubbing Page Seekbar
-        binding.sbPageSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser && totalPages > 0) {
-                    val targetPage = (progress + 1).coerceIn(1, totalPages)
-                    updatePageIndicatorText(targetPage)
-                }
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                seekBar?.let {
-                    val targetIdx = it.progress.coerceIn(0, totalPages - 1)
-                    currentPageIndex = targetIdx
-                    layoutManager.scrollToPositionWithOffset(targetIdx, 0)
-                    val displayPage = targetIdx + 1
-                    updatePageIndicatorText(displayPage)
-                    fileUri?.let { uri ->
-                        dbHelper.updateLastPageRead(uri.toString(), displayPage)
-                    }
-                }
-            }
-        })
     }
 
     private fun parseIntent() {
@@ -271,8 +246,6 @@ class ReaderActivity : AppCompatActivity() {
                 )
 
                 withContext(Dispatchers.Main) {
-                    binding.tvReaderDocTitle.text = docTitle
-                    binding.sbPageSeek.max = totalPages - 1
                     binding.readerLoading.visibility = View.GONE
 
                     val initialWidth = if (binding.rvPdfPages.width > 0) {
@@ -281,25 +254,24 @@ class ReaderActivity : AppCompatActivity() {
                         getScreenWidth(this@ReaderActivity)
                     }
 
-                    // Initialize Adapter with initial screen width and callbacks
+                    // Initialize Adapter: Always in pure black mode
                     adapter = PdfPagesAdapter(
                         pdfRenderer = renderer,
                         readingTheme = currentReadingTheme,
                         initialWidth = initialWidth,
                         onPageClick = {
-                            if (areOverlaysVisible) {
-                                hideOverlays()
+                            if (isPopupVisible) {
+                                hidePagePopup()
                             }
                         },
                         onPageLongClick = {
-                            toggleOverlays()
+                            togglePagePopup()
                         }
                     )
                     binding.rvPdfPages.adapter = adapter
 
                     // Scroll to resume page
                     layoutManager.scrollToPositionWithOffset(currentPageIndex, 0)
-                    updatePageIndicatorText(currentPageIndex + 1)
 
                     binding.rvPdfPages.post {
                         val measuredWidth = binding.rvPdfPages.width
@@ -334,55 +306,34 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    private fun updatePageIndicatorText(page: Int) {
-        binding.tvReaderPageIndicator.text = "Pág. $page / $totalPages"
-        val percent = if (totalPages > 0) ((page.toFloat() / totalPages.toFloat()) * 100).toInt() else 0
-        binding.tvReaderPercentage.text = "$percent%"
-        binding.sbPageSeek.progress = (page - 1).coerceIn(0, totalPages - 1)
-    }
-
-    private fun toggleOverlays() {
-        if (areOverlaysVisible) {
-            hideOverlays()
+    private fun togglePagePopup() {
+        if (isPopupVisible) {
+            hidePagePopup()
         } else {
-            showOverlays()
+            showPagePopup()
         }
     }
 
-    private fun showOverlays() {
-        areOverlaysVisible = true
-        updatePageIndicatorText(currentPageIndex + 1)
-        binding.layoutTopOverlay.visibility = View.VISIBLE
-        binding.layoutBottomOverlay.visibility = View.VISIBLE
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.show(WindowInsetsCompat.Type.systemBars())
+    private fun showPagePopup() {
+        isPopupVisible = true
+        updatePopupInfo(currentPageIndex + 1)
+        binding.layoutPagePopup.visibility = View.VISIBLE
+        popupDismissHandler.removeCallbacks(popupDismissRunnable)
+        // Automatically hide popup after 5 seconds of inactivity
+        popupDismissHandler.postDelayed(popupDismissRunnable, 5000)
     }
 
-    private fun hideOverlays() {
-        areOverlaysVisible = false
-        binding.layoutTopOverlay.visibility = View.GONE
-        binding.layoutBottomOverlay.visibility = View.GONE
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.hide(WindowInsetsCompat.Type.systemBars())
+    private fun hidePagePopup() {
+        isPopupVisible = false
+        popupDismissHandler.removeCallbacks(popupDismissRunnable)
+        binding.layoutPagePopup.visibility = View.GONE
     }
 
-    private fun applyReadingTheme() {
-        binding.btnToggleReadingMode.text = currentReadingTheme.displayName
-
-        when (currentReadingTheme) {
-            ReadingTheme.ORIGINAL -> {
-                binding.readerRoot.setBackgroundColor(Color.parseColor("#121212"))
-                binding.rvPdfPages.setBackgroundColor(Color.parseColor("#121212"))
-            }
-            ReadingTheme.INVERT_NIGHT -> {
-                binding.readerRoot.setBackgroundColor(Color.BLACK)
-                binding.rvPdfPages.setBackgroundColor(Color.BLACK)
-            }
-            ReadingTheme.SEPIA -> {
-                binding.readerRoot.setBackgroundColor(Color.parseColor("#2E251E"))
-                binding.rvPdfPages.setBackgroundColor(Color.parseColor("#2E251E"))
-            }
-        }
+    private fun updatePopupInfo(page: Int) {
+        binding.tvPopupDocTitle.text = docTitle
+        binding.tvPopupPageIndicator.text = "Pág. $page / $totalPages"
+        val percent = if (totalPages > 0) ((page.toFloat() / totalPages.toFloat()) * 100).toInt() else 0
+        binding.tvPopupPercentage.text = "$percent% completado"
     }
 
     private fun showGoToPageDialog() {
@@ -411,7 +362,9 @@ class ReaderActivity : AppCompatActivity() {
 
             currentPageIndex = targetPage - 1
             layoutManager.scrollToPositionWithOffset(currentPageIndex, 0)
-            updatePageIndicatorText(targetPage)
+            fileUri?.let { uri ->
+                dbHelper.updateLastPageRead(uri.toString(), targetPage)
+            }
             dialog.dismiss()
         }
 
@@ -459,22 +412,6 @@ class ReaderActivity : AppCompatActivity() {
             }
         }
         return size
-    }
-
-    private fun loadPreferences() {
-        val prefs = getSharedPreferences(PREFS_READER, Context.MODE_PRIVATE)
-        val themeName = prefs.getString(KEY_READING_THEME, ReadingTheme.ORIGINAL.name)
-        currentReadingTheme = try {
-            ReadingTheme.valueOf(themeName ?: ReadingTheme.ORIGINAL.name)
-        } catch (_: Exception) {
-            ReadingTheme.ORIGINAL
-        }
-        applyReadingTheme()
-    }
-
-    private fun savePreferences() {
-        val prefs = getSharedPreferences(PREFS_READER, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_READING_THEME, currentReadingTheme.name).apply()
     }
 
     private fun closePdfRenderer() {

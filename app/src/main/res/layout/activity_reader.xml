@@ -44,14 +44,14 @@
             android:maxLines="1"
             android:textColor="#99FFFFFF"
             android:textSize="12sp"
-            android:text="documento.pdf" />
+            android:text="document.pdf" />
 
         <TextView
             android:id="@+id/tvPopupPageIndicator"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Pág. 1 / 1"
+            android:text="Page 1 / 1"
             android:textColor="@color/white"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -61,7 +61,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="0% completado"
+            android:text="0% completed"
             android:textColor="#B3FFFFFF"
             android:textSize="13sp" />
 
@@ -83,7 +83,7 @@
                 android:gravity="center"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:text="🔍 Ir a pág."
+                android:text="🔍 Go to page"
                 android:textColor="@color/black"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -99,7 +99,7 @@
                 android:gravity="center"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:text="☀️ Claro"
+                android:text="☀️ Light"
                 android:textColor="@color/black"
                 android:textSize="13sp"
                 android:textStyle="bold" />

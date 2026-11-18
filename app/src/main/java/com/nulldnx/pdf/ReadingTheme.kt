@@ -6,8 +6,8 @@ import android.graphics.ColorMatrixColorFilter
 
 enum class ReadingTheme(val displayName: String) {
     ORIGINAL("Original"),
-    INVERT_NIGHT("Noche (Invertido)"),
-    SEPIA("Sepia Cálido");
+    INVERT_NIGHT("Night (Inverted)"),
+    SEPIA("Warm Sepia");
 
     fun getColorFilter(): ColorFilter? {
         return when (this) {

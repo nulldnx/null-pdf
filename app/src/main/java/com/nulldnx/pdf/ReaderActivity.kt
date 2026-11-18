@@ -237,7 +237,7 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun updateThemeToggleButton() {
         val isDark = currentReadingTheme == ReadingTheme.INVERT_NIGHT
-        binding.btnPopupThemeToggle.text = if (isDark) "☀️ Claro" else "🌙 Oscuro"
+        binding.btnPopupThemeToggle.text = if (isDark) "☀️ Light" else "🌙 Dark"
     }
 
     private fun showLockBadge(text: String) {
@@ -254,9 +254,9 @@ class ReaderActivity : AppCompatActivity() {
             if (isPopupVisible) {
                 hidePagePopup()
             }
-            showLockBadge("🔒 Lectura bloqueada")
+            showLockBadge("🔒 Reading locked")
         } else {
-            showLockBadge("🔓 Desbloqueado")
+            showLockBadge("🔓 Unlocked")
         }
     }
 
@@ -309,7 +309,7 @@ class ReaderActivity : AppCompatActivity() {
 
                 if (totalPages <= 0) {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(this@ReaderActivity, "El archivo PDF no contiene páginas válidas", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@ReaderActivity, "The PDF file contains no valid pages", Toast.LENGTH_SHORT).show()
                         finish()
                     }
                     return@launch
@@ -356,7 +356,7 @@ class ReaderActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     binding.readerLoading.visibility = View.GONE
-                    Toast.makeText(this@ReaderActivity, "Error al abrir PDF: ${e.localizedMessage ?: "Archivo incompatible"}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@ReaderActivity, "Error opening PDF: ${e.localizedMessage ?: "Incompatible file"}", Toast.LENGTH_LONG).show()
                     finish()
                 }
             }
@@ -389,9 +389,9 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun updatePopupInfo(page: Int) {
         binding.tvPopupDocTitle.text = docTitle
-        binding.tvPopupPageIndicator.text = "Pág. $page / $totalPages"
+        binding.tvPopupPageIndicator.text = "Page $page / $totalPages"
         val percent = if (totalPages > 0) ((page.toFloat() / totalPages.toFloat()) * 100).toInt() else 0
-        binding.tvPopupPercentage.text = "$percent% completado"
+        binding.tvPopupPercentage.text = "$percent% completed"
     }
 
     private fun showGoToPageDialog() {
@@ -406,7 +406,7 @@ class ReaderActivity : AppCompatActivity() {
             WindowManager.LayoutParams.WRAP_CONTENT
         )
 
-        dBinding.tvGoToSubtitle.text = "Ingresa el número de página (1 a $totalPages):"
+        dBinding.tvGoToSubtitle.text = "Enter page number (1 to $totalPages):"
         dBinding.etPageNumber.hint = "${currentPageIndex + 1}"
 
         dBinding.btnCancelGoto.setOnClickListener { dialog.dismiss() }
@@ -414,7 +414,7 @@ class ReaderActivity : AppCompatActivity() {
             val input = dBinding.etPageNumber.text.toString().trim()
             val targetPage = input.toIntOrNull()
             if (targetPage == null || targetPage !in 1..totalPages) {
-                Toast.makeText(this, "Página no válida (1 - $totalPages)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Invalid page (1 - $totalPages)", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
@@ -453,7 +453,7 @@ class ReaderActivity : AppCompatActivity() {
             }
         }
         if (name.isEmpty()) {
-            name = uri.lastPathSegment ?: "documento.pdf"
+            name = uri.lastPathSegment ?: "document.pdf"
         }
         return name
     }

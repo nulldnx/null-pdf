@@ -20,7 +20,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Ingresa el número de página a la que deseas ir:"
+        android:text="Enter the page number you want to go to:"
         android:textColor="?attr/appTextSecondaryColor"
         android:textSize="13sp" />
 
@@ -30,7 +30,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:background="@drawable/bg_chip"
-        android:hint="Ej. 42"
+        android:hint="e.g. 42"
         android:importantForAutofill="no"
         android:inputType="number"
         android:padding="12dp"

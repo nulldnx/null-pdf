@@ -71,7 +71,11 @@ class PdfPagesAdapter(
 
         val binding = holder.binding
 
-        // Apply reading mode color filter directly
+        // Apply reading mode background and color filter
+        val isDark = readingTheme == ReadingTheme.INVERT_NIGHT
+        val pageBg = if (isDark) Color.BLACK else Color.WHITE
+        binding.pageContainer.setBackgroundColor(pageBg)
+        binding.ivPage.setBackgroundColor(pageBg)
         binding.ivPage.colorFilter = readingTheme.getColorFilter()
 
         // Set dimensions: width matches parent (full screen horizontal), height adapts to aspect ratio

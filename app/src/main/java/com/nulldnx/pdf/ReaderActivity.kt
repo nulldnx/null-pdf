@@ -3,6 +3,7 @@ package com.nulldnx.pdf
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
@@ -50,8 +51,8 @@ class ReaderActivity : AppCompatActivity() {
 
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    // The reader is ALWAYS in pure black mode
-    private val currentReadingTheme = ReadingTheme.INVERT_NIGHT
+    private lateinit var prefs: SharedPreferences
+    private var currentReadingTheme = ReadingTheme.INVERT_NIGHT
 
     // Reading lock state: Double tap locks/unlocks the reader
     private var isReadingLocked = false
@@ -67,6 +68,8 @@ class ReaderActivity : AppCompatActivity() {
         const val EXTRA_URI = "extra_uri"
         const val EXTRA_PAGE = "extra_page"
         const val EXTRA_TITLE = "extra_title"
+        private const val PREFS_NAME = "pdf_app_prefs"
+        private const val KEY_READER_DARK = "reader_dark_mode"
 
         fun start(context: Context, uri: Uri, page: Int = 1, title: String? = null) {
             val intent = Intent(context, ReaderActivity::class.java).apply {
@@ -80,6 +83,10 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val isDark = prefs.getBoolean(KEY_READER_DARK, true)
+        currentReadingTheme = if (isDark) ReadingTheme.INVERT_NIGHT else ReadingTheme.ORIGINAL
+
         binding = ActivityReaderBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -131,8 +138,10 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun applyReadingTheme() {
-        binding.readerRoot.setBackgroundColor(Color.BLACK)
-        binding.rvPdfPages.setBackgroundColor(Color.BLACK)
+        val isDark = currentReadingTheme == ReadingTheme.INVERT_NIGHT
+        val bgColor = if (isDark) Color.BLACK else Color.WHITE
+        binding.readerRoot.setBackgroundColor(bgColor)
+        binding.rvPdfPages.setBackgroundColor(bgColor)
     }
 
     private fun setupRecyclerView() {
@@ -203,6 +212,32 @@ class ReaderActivity : AppCompatActivity() {
             hidePagePopup()
             showGoToPageDialog()
         }
+
+        binding.btnPopupThemeToggle.setOnClickListener {
+            toggleReadingTheme()
+        }
+    }
+
+    private fun toggleReadingTheme() {
+        currentReadingTheme = if (currentReadingTheme == ReadingTheme.INVERT_NIGHT) {
+            ReadingTheme.ORIGINAL
+        } else {
+            ReadingTheme.INVERT_NIGHT
+        }
+        val isDark = currentReadingTheme == ReadingTheme.INVERT_NIGHT
+        prefs.edit().putBoolean(KEY_READER_DARK, isDark).apply()
+
+        applyReadingTheme()
+        adapter?.setReadingTheme(currentReadingTheme)
+        updateThemeToggleButton()
+
+        popupDismissHandler.removeCallbacks(popupDismissRunnable)
+        popupDismissHandler.postDelayed(popupDismissRunnable, 5000)
+    }
+
+    private fun updateThemeToggleButton() {
+        val isDark = currentReadingTheme == ReadingTheme.INVERT_NIGHT
+        binding.btnPopupThemeToggle.text = if (isDark) "☀️ Claro" else "🌙 Oscuro"
     }
 
     private fun showLockBadge(text: String) {
@@ -339,6 +374,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun showPagePopup() {
         isPopupVisible = true
         updatePopupInfo(currentPageIndex + 1)
+        updateThemeToggleButton()
         binding.layoutPagePopup.visibility = View.VISIBLE
         popupDismissHandler.removeCallbacks(popupDismissRunnable)
         // Automatically hide popup after 5 seconds of inactivity

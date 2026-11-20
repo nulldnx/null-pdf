@@ -113,14 +113,10 @@ class ReaderActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
         setupImmersiveMode()
 
-        // Wait for layout pass in the new orientation to read accurate dimensions
-        binding.rvPdfPages.post {
-            val newWidth = if (binding.rvPdfPages.width > 0) {
-                binding.rvPdfPages.width
-            } else {
-                getScreenWidth(this)
-            }
-            adapter?.updateWidth(newWidth)
+        // Immediate update matching target orientation bounds without waiting for delayed layout
+        val targetWidth = getScreenWidth(this, newConfig.orientation)
+        if (targetWidth > 0 && targetWidth != adapter?.currentWidth) {
+            adapter?.updateWidth(targetWidth)
             layoutManager.scrollToPositionWithOffset(currentPageIndex, 0)
         }
     }
@@ -147,6 +143,20 @@ class ReaderActivity : AppCompatActivity() {
     private fun setupRecyclerView() {
         layoutManager = LinearLayoutManager(this, RecyclerView.VERTICAL, false)
         binding.rvPdfPages.layoutManager = layoutManager
+
+        // Exact View Layout Change Listener: Guarantees post-layout pixel precision
+        binding.rvPdfPages.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            val newWidth = right - left
+            val oldWidth = oldRight - oldLeft
+            if (newWidth > 0 && (newWidth != oldWidth || newWidth != adapter?.currentWidth)) {
+                binding.rvPdfPages.post {
+                    if (newWidth != adapter?.currentWidth) {
+                        adapter?.updateWidth(newWidth)
+                        layoutManager.scrollToPositionWithOffset(currentPageIndex, 0)
+                    }
+                }
+            }
+        }
 
         // Continuous Vertical Scroll Listener (ReadEra Style)
         binding.rvPdfPages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -332,7 +342,7 @@ class ReaderActivity : AppCompatActivity() {
                     val initialWidth = if (binding.rvPdfPages.width > 0) {
                         binding.rvPdfPages.width
                     } else {
-                        getScreenWidth(this@ReaderActivity)
+                        getScreenWidth(this@ReaderActivity, resources.configuration.orientation)
                     }
 
                     // Initialize Adapter: Always in pure black mode
@@ -345,13 +355,6 @@ class ReaderActivity : AppCompatActivity() {
 
                     // Scroll to resume page
                     layoutManager.scrollToPositionWithOffset(currentPageIndex, 0)
-
-                    binding.rvPdfPages.post {
-                        val measuredWidth = binding.rvPdfPages.width
-                        if (measuredWidth > 0 && measuredWidth != adapter?.currentWidth) {
-                            adapter?.updateWidth(measuredWidth)
-                        }
-                    }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -429,15 +432,31 @@ class ReaderActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun getScreenWidth(context: Context): Int {
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            wm?.currentWindowMetrics?.bounds?.width() ?: context.resources.displayMetrics.widthPixels
+    private fun getScreenWidth(context: Context, orientation: Int = resources.configuration.orientation): Int {
+        val wm = (context as? AppCompatActivity)?.windowManager
+            ?: (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+        val (w, h) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm?.currentWindowMetrics?.bounds
+            if (bounds != null) {
+                Pair(bounds.width(), bounds.height())
+            } else {
+                Pair(context.resources.displayMetrics.widthPixels, context.resources.displayMetrics.heightPixels)
+            }
         } else {
             val dm = android.util.DisplayMetrics()
             @Suppress("DEPRECATION")
             wm?.defaultDisplay?.getRealMetrics(dm)
-            if (dm.widthPixels > 0) dm.widthPixels else context.resources.displayMetrics.widthPixels
+            if (dm.widthPixels > 0 && dm.heightPixels > 0) {
+                Pair(dm.widthPixels, dm.heightPixels)
+            } else {
+                Pair(context.resources.displayMetrics.widthPixels, context.resources.displayMetrics.heightPixels)
+            }
+        }
+
+        return when (orientation) {
+            Configuration.ORIENTATION_LANDSCAPE -> maxOf(w, h)
+            Configuration.ORIENTATION_PORTRAIT -> minOf(w, h)
+            else -> if (w > 0) w else context.resources.displayMetrics.widthPixels
         }
     }
 

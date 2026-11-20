@@ -296,11 +296,11 @@ class PdfPagesAdapter(
             effectiveMaxX = (effectiveMinX + targetW).coerceAtMost(width)
         }
 
-        // Ergonomic reading padding (ReadEra style):
-        // Tight 2% reading padding so text utilizes ~94-96% of the screen width in both landscape and portrait,
-        // completely eliminating wasted whitespace on the sides.
-        val horizontalPadPct = 0.02f
-        val verticalPadPct = 0.015f
+        // Ergonomic reading padding (ReadEra calibrated):
+        // 7.5% reading padding yields ~74% text column width and ~13% comfortable side margins,
+        // perfectly balancing readable large font size with elegant, restful book margins (like ReadEra).
+        val horizontalPadPct = 0.075f
+        val verticalPadPct = 0.03f
 
         val padX = (width * horizontalPadPct).toInt()
         val padY = (height * verticalPadPct).toInt()

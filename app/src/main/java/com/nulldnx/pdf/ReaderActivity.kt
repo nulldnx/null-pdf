@@ -472,6 +472,13 @@ class ReaderActivity : AppCompatActivity() {
         return size
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            adapter?.clearCache()
+        }
+    }
+
     private fun closePdfRenderer() {
         try {
             pdfRenderer?.close()

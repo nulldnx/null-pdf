@@ -39,6 +39,21 @@ class PdfPagesAdapter(
     private val pageRatios = FloatArray(pdfRenderer.pageCount)
 
     init {
+        // Measure first page immediately so default aspect ratio matches document exactly
+        val initialRatio = try {
+            synchronized(pdfRenderer) {
+                if (pdfRenderer.pageCount > 0) {
+                    val p0 = pdfRenderer.openPage(0)
+                    val r = p0.height.toFloat() / p0.width.toFloat()
+                    p0.close()
+                    r
+                } else 1.414f
+            }
+        } catch (_: Exception) {
+            1.414f
+        }
+        pageRatios.fill(initialRatio)
+
         scope.launch(Dispatchers.IO) {
             for (i in 0 until pdfRenderer.pageCount) {
                 try {
@@ -47,9 +62,7 @@ class PdfPagesAdapter(
                         pageRatios[i] = page.height.toFloat() / page.width.toFloat()
                         page.close()
                     }
-                } catch (_: Exception) {
-                    pageRatios[i] = 1.414f // Standard fallback ratio
-                }
+                } catch (_: Exception) {}
             }
         }
     }
@@ -107,6 +120,12 @@ class PdfPagesAdapter(
                     binding.pbPageLoading.visibility = View.GONE
                     if (bitmap != null) {
                         pageBitmapCache.put(position, bitmap)
+                        val actualRatio = bitmap.height.toFloat() / bitmap.width.toFloat()
+                        pageRatios[position] = actualRatio
+                        val exactHeight = (currentWidth * actualRatio).toInt()
+                        if (binding.ivPage.layoutParams.height != exactHeight) {
+                            binding.ivPage.layoutParams.height = exactHeight
+                        }
                         binding.ivPage.setImageBitmap(bitmap)
                     }
                 }
@@ -129,9 +148,14 @@ class PdfPagesAdapter(
                 val pw = page.width
                 val ph = page.height
                 val ratio = ph.toFloat() / pw.toFloat()
+                pageRatios[pageIndex] = ratio
 
-                // Render at high resolution matching the current screen width (portrait or landscape)
-                val targetWidth = currentWidth.coerceIn(360, 2048)
+                // Render at high resolution for razor-sharp text clarity.
+                // On low-res displays (such as Samsung Galaxy J2 Core @ 540px width),
+                // rendering at 540px produces heavily degraded ~60 DPI font rasterization.
+                // Rendering at min 1080px (2x supersampling) enables crisp vector glyphs
+                // and hardware bilinear anti-aliasing during display.
+                val targetWidth = maxOf(currentWidth * 2, 1080).coerceIn(1080, 2048)
                 val targetHeight = (targetWidth * ratio).toInt().coerceAtMost(4096)
 
                 val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)

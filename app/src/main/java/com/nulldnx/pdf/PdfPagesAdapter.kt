@@ -169,7 +169,7 @@ class PdfPagesAdapter(
                 // On low-res displays (such as Samsung Galaxy J2 Core @ 540px width),
                 // rendering at min 1080px (2x supersampling) enables crisp vector glyphs
                 // and hardware bilinear anti-aliasing during display.
-                val targetWidth = maxOf(currentWidth * 2, 1080).coerceIn(1080, 2048)
+                val targetWidth = maxOf(currentWidth * 2, 1080).coerceIn(1080, 2560)
                 val targetHeight = (targetWidth * ratio).toInt().coerceAtMost(4096)
 
                 val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
@@ -296,12 +296,11 @@ class PdfPagesAdapter(
             effectiveMaxX = (effectiveMinX + targetW).coerceAtMost(width)
         }
 
-        // Responsive reading padding (matching ReadEra's visual aesthetics):
-        // In landscape (width > 1200), use ~7.5% padding so text fills ~74% (exact ReadEra layout)
-        // In portrait, use ~3.5% padding so text fills ~88%-92% of compact screens (Galaxy J2 Core)
-        val isLandscape = currentWidth > 1200
-        val horizontalPadPct = if (isLandscape) 0.075f else 0.035f
-        val verticalPadPct = 0.02f
+        // Ergonomic reading padding (ReadEra style):
+        // Tight 2% reading padding so text utilizes ~94-96% of the screen width in both landscape and portrait,
+        // completely eliminating wasted whitespace on the sides.
+        val horizontalPadPct = 0.02f
+        val verticalPadPct = 0.015f
 
         val padX = (width * horizontalPadPct).toInt()
         val padY = (height * verticalPadPct).toInt()
